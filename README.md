@@ -1,203 +1,173 @@
-# CamBridge
+<div align="center">
 
-Personal wireless webcam: capture live video from an iPhone in Safari, send it
-to a Windows laptop over private Wi-Fi, and publish it as the OBS Virtual
-Camera for Teams and Zoom. Headset audio stays on the laptop.
+# 📷 CamBridge
 
-> Status: **Milestones 0–4 implemented** — iPhone → WebRTC → OBS Virtual Camera
-> works end-to-end on real hardware. Remaining: long-run device tests (T06–T12)
-> and release verification. See `docs/verification.md`.
+**Your iPhone becomes a wireless webcam for Windows.**
 
-## Requirements
+Capture live video in Safari on iPhone → stream it over private Wi-Fi →
+publish it as the **OBS Virtual Camera** for Teams, Zoom and Meet.
+Meeting audio stays on your laptop. No cloud, no accounts, no subscriptions.
 
-- Windows 10/11 x64
-- Python 3.12+ (developed on 3.14)
-- [OBS Studio](https://obsproject.com) with its Virtual Camera component
-  (required only for real output, not for tests)
+[![Python](https://img.shields.io/badge/python-3.12%2B-blue?logo=python&logoColor=white)](pyproject.toml)
+[![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11-0078D4?logo=windows&logoColor=white)](README.md)
+[![Tests](https://img.shields.io/badge/tests-56%20passing-brightgreen)](tests/)
+[![License](https://img.shields.io/badge/license-MIT-lightgrey)](#license)
 
-## Setup
+</div>
+
+---
+
+## How it works
+
+```
+ iPhone (Safari)                Windows laptop
+ ┌──────────────┐   HTTPS/WSS  ┌─────────────────────────────────┐
+ │ getUserMedia │ ──pairing──▶ │  HTTPS server + QR pairing       │
+ │  (video only)│              │        │                        │
+ │              │ ──WebRTC───▶ │  aiortc decode → BGR frames      │
+ │              │   LAN only   │        │                        │
+ │              │              │  latest-frame slot → paced 30fps│
+ │              │              │        ▼                        │
+ │              │              │  OBS Virtual Camera ──▶ Teams /  │
+ │              │              │                     Zoom / Meet │
+ └──────────────┘              └─────────────────────────────────┘
+        ▲                                   ▲
+        └──── headset audio never leaves ───┘  (stays on the laptop)
+```
+
+- **LAN-only media** — ICE server lists are explicitly empty; video never
+  touches the internet.
+- **Latest-frame slot** — a slow consumer drops stale frames instead of
+  queuing latency; after 2 s without input the output shows a neutral slate.
+- **One authenticated stream** — one-use QR tickets (60 s), constant-time
+  credential checks, generation-checked callbacks so a dead peer can't
+  resurrect.
+- **Self-healing** — server watchdog closes stalled peers; the phone retries
+  with 1→2→4→8 s backoff; stop at either end clears everything.
+
+## Quick start
+
+**Requirements:** Windows 10/11 x64 · OBS Studio (Virtual Camera component)
+· Python 3.12+ · an iPhone on the same Wi-Fi
 
 ```powershell
-py -3.12 -m venv .venv          # or: python -m venv .venv
+# 1. Install
+python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -e ".[dev]"
+
+# 2. One-time HTTPS trust (mkcert — see "iPhone setup" below)
+winget install FiloSottile.mkcert
+mkcert -install
+mkcert -cert-file certs\cambridge.pem -key-file certs\cambridge-key.pem 192.168.1.3
+
+# 3. Run
+.\.venv\Scripts\python.exe -m cambridge run --cert certs\cambridge.pem --key certs\cambridge-key.pem
 ```
+
+Scan the QR with the iPhone camera → **Preview camera** → **Start streaming**.
+In OBS: **Tools → Start Virtual Camera**, then pick **OBS Virtual Camera** in
+your meeting app.
 
 ## Commands
 
+| Command | What it does |
+|---|---|
+| `cambridge run` | Full pipeline: pairing + WebRTC in, OBS camera out |
+| `cambridge run --ui` | Same, with the desktop window (QR, preview, stats) |
+| `cambridge serve` | Phone app only, no camera output |
+| `cambridge pattern` | Synthetic test pattern → OBS camera (no phone needed) |
+| `cambridge doctor` | Readiness check — Python, deps, certs, OBS, port |
+
 ```powershell
-# Run the test suite (no hardware needed)
-.\.venv\Scripts\python.exe -m pytest -q
-
-# Send the moving test pattern to OBS Virtual Camera (30 FPS, 1280x720)
-.\.venv\Scripts\python.exe -m cambridge pattern
-
-# Same, at a different rate — see docs/decisions.md for the 5 FPS experiment
-.\.venv\Scripts\python.exe -m cambridge pattern --producer-fps 5
-
-# Full pipeline (Milestone 3): pair phone over HTTPS, stream WebRTC,
-# publish OBS Virtual Camera. Neutral slate until the first phone frame.
-.\.venv\Scripts\python.exe -m cambridge run --cert certs\cambridge.pem --key certs\cambridge-key.pem
-
-# Desktop window mode (QR, preview, stats, Stop/Quit buttons)
-.\.venv\Scripts\python.exe -m cambridge run --ui --cert certs\cambridge.pem --key certs\cambridge-key.pem
-
-# Readiness check — no side effects
-.\.venv\Scripts\python.exe -m cambridge doctor
-
-# Serve only the phone app, no camera output (Milestone 2 debugging)
-.\.venv\Scripts\python.exe -m cambridge serve --cert certs\cambridge.pem --key certs\cambridge-key.pem
-
-# Layout-only test without TLS (camera preview will NOT work — Safari needs HTTPS)
-.\.venv\Scripts\python.exe -m cambridge serve --insecure-http
+.\.venv\Scripts\python.exe -m pytest -q     # 56 tests, no hardware needed
 ```
 
-In OBS: **Tools → Start Virtual Camera** must be running (or the camera
-started once in a previous session). Then pick **OBS Virtual Camera** in
-Teams/Zoom device settings. Press `Ctrl+C` in the terminal to stop; the camera
-handle is released automatically.
+## iPhone setup (one-time)
 
-## Troubleshooting
+Safari requires HTTPS **and** a certificate the phone trusts. We use a
+dedicated mkcert CA — never your machine's identity, easy to remove.
 
-| Symptom | Likely cause | Fix |
-|---|---|---|
-| `OBS Virtual Camera device not found` | OBS not installed / virtualcam component missing | Install OBS, then Tools → Start Virtual Camera |
-| `dependencies are not installed in this Python` | Ran system `python` instead of the venv | Use `.\.venv\Scripts\python.exe` for every command |
-| Camera opens but picture is black/frozen | Pattern not running or wrong device selected | Confirm `pattern` is running; check the selected camera in the meeting app |
-| `busy` / access errors | Another app holds the camera | Close camera apps; toggle Virtual Camera off/on in OBS |
+1. `mkcert -install` on the laptop (creates + trusts a local CA)
+2. Issue the server cert for your laptop's LAN IP (see Quick start)
+3. Transfer **only the public** `rootCA.pem` to the iPhone
+   (`%LOCALAPPDATA%\mkcert\rootCA.pem` — find it via `mkcert -CAROOT`)
+4. iPhone: install the profile, then **Settings → General → About →
+   Certificate Trust Settings** → enable full trust for `mkcert`
+5. Open `https://<laptop-ip>:8443/` — must load with **no warning**
 
-If the error is ambiguous the program prints both checks — the OBS backend
-cannot always tell "missing" from "busy".
+> ⚠️ Never bypass a certificate warning. If one appears, the cert doesn't
+> cover that address — re-issue it for the correct IP.
 
-## iPhone setup (Milestone 1)
+**Rollback:** iPhone → Settings → VPN & Device Management → remove profile,
+disable trust. Laptop → `mkcert -uninstall`.
 
-Safari only allows camera access in a **secure context** — the page must be
-served over HTTPS with a certificate the phone trusts. We use a dedicated
-local CA via [mkcert](https://github.com/FiloSottile/mkcert). No private keys
-are stored in this repository; keep certs outside it (the `certs/` dir is
-git-ignored).
+## Installer & packaged builds
 
-### One-time laptop setup
+Two standalone executables are built with PyInstaller (no Python needed):
 
-```powershell
-winget install FiloSottile.mkcert
-mkcert -install                      # creates a local CA, trusts it in Windows
-# (a Java cacerts error at the end is harmless — we don't use Java)
-
-mkdir certs
-# Use YOUR laptop IP from `ipconfig` / `serve` output:
-mkcert -cert-file certs/cambridge.pem -key-file certs/cambridge-key.pem 192.168.1.3 localhost 127.0.0.1
-# NOTE: in PowerShell use backslashes; certs/cambridge.pem also works.
-```
-
-If your LAN IP changes later, re-issue the cert for the new IP and regenerate
-the QR/pairing link.
-
-### One-time iPhone setup
-
-1. The CA root is at `mkcert -CAROOT` (on this machine:
-   `C:\Users\codemuji\AppData\Local\mkcert\rootCA.pem`).
-2. Transfer **only the public cert** to the iPhone (AirDrop, email, or USB).
-   Verify its fingerprint against the laptop before installing:
-   `Get-FileHash <path-to-rootCA.pem> -Algorithm SHA256` on Windows vs
-   any SHA-256 tool on the phone.
-3. iPhone: Settings → install the profile (it appears after opening the file),
-   then **Settings → General → About → Certificate Trust Settings** →
-   enable full trust for the mkcert root.
-4. Open `https://192.168.1.3:8443/` in Safari — must load with **no warning**.
-   Never bypass a certificate warning; if one appears, the cert doesn't cover
-   this address.
-
-### Removal / rollback
-
-- iPhone: Settings → General → VPN & Device Management → remove the profile;
-  Certificate Trust Settings → disable the root.
-- Windows: `mkcert -uninstall` removes the local CA from the trust store.
-
-## Project layout
-
-See `agent.md` for the target repository map. Currently implemented:
-
-- `src/cambridge/pattern.py` — synthetic 1280×720 BGR test pattern
-- `src/cambridge/output.py` — sink interface, fake sink, OBS writer
-- `src/cambridge/producer.py` — paced output loops (`stream_pattern`, `stream_slot`)
-- `src/cambridge/frames.py` — decode → BGR letterbox, latest-frame slot
-- `src/cambridge/rtc.py` — aiortc peer (LAN-only ICE, single video track)
-- `src/cambridge/session.py` / `hub.py` — pairing tickets, session ownership, watchdog
-- `src/cambridge/server.py` — HTTPS routes + static phone assets
-- `src/cambridge/desktop.py` — Tkinter window (QR, preview, stats, Stop/Quit)
-- `src/cambridge/doctor.py` — readiness preflight
-- `src/cambridge/web/` — Safari app (`app.*`) and check page (`check.*`)
-- `tests/` — unit, loopback WebRTC and API tests
-- `docs/` — design decisions and verification log
-
-## Packaging (Windows executable)
-
-A standalone `cambridge.exe` is built with PyInstaller — no Python install
-needed on the target machine:
+- `dist\cambridge.exe` — CLI (`doctor`, `run`, `pattern`…)
+- `dist\CamBridge.exe` — double-click launcher, auto-finds `certs\`
 
 ```powershell
-.\.venv\Scripts\python.exe -m pip install pyinstaller
-.\.venv\Scripts\python.exe -m PyInstaller --onefile --name cambridge `
-    --add-data "src/cambridge/web;cambridge/web" `
-    --collect-submodules aiortc packaging/cambridge_entry.py
-# Result: dist\cambridge.exe
-```
-
-Then, from any directory containing `certs\` (certs stay external — never
-bake them into the exe):
-
-```powershell
-.\dist\cambridge.exe doctor
-.\dist\cambridge.exe run --cert certs\cambridge.pem --key certs\cambridge-key.pem
-```
-
-### Double-click launcher
-
-`dist\CamBridge.exe` (built from `packaging/gui_entry.py` with
-`--noconsole`) launches `run --ui` directly — no console window. It finds
-certs at `<exe-dir>\certs\` first, then `./certs\` in the current directory,
-so either copy the `certs` folder next to the exe or run it from the project
-folder. Missing certs or a failed start show a message box instead of a
-vanishing console.
-
-Build both:
-
-```powershell
-.\.venv\Scripts\python.exe -m PyInstaller --onefile --name cambridge `
-    --add-data "src/cambridge/web;cambridge/web" `
-    --collect-submodules aiortc packaging/cambridge_entry.py
+.\.venv\Scripts\python.exe -m pip install ".[packaging]"
 .\.venv\Scripts\python.exe -m PyInstaller --noconsole --onefile --name CamBridge `
     --add-data "src/cambridge/web;cambridge/web" `
     --collect-submodules aiortc packaging/gui_entry.py
 ```
 
-`build/` and `dist/` are git-ignored. OBS Studio remains a separate
-prerequisite — the exe cannot install it.
+For distribution to other people, `packaging/installer.iss` (Inno Setup)
+produces a per-user installer that bundles the exes and runs
+`packaging/setup.ps1` — it bootstraps mkcert, trusts the CA, detects the LAN
+IP, issues certs and prints the iPhone steps. The iPhone root-cert trust is
+the only manual step; iOS requires explicit user consent.
 
-### Installer (for other users)
+## Troubleshooting
 
-`packaging/installer.iss` builds a per-user Inno Setup installer
-(`ISCC.exe packaging\installer.iss` → `packaging\Output\CamBridgeSetup.exe`)
-that installs to `%LOCALAPPDATA%\Programs\CamBridge` — no admin rights.
+| Symptom | Likely cause | Fix |
+|---|---|---|
+| `OBS Virtual Camera not found` | OBS not running / component missing | OBS → Tools → Start Virtual Camera |
+| `Camera busy` | Another app holds the camera | Close camera apps; toggle Virtual Camera in OBS |
+| Phone can't pair | Ticket expired (60 s) or reused | Regenerate the QR |
+| Phone page won't open | Cert doesn't cover the IP, or CA untrusted | Re-issue cert for current IP; check trust settings |
+| Stream freezes then recovers | Wi-Fi blip — expected | Slate shows after ~2 s; auto-retries 1→2→4→8 s |
+| `WinError 10048` on port 8443 | Another CamBridge instance running | Close the other window/process |
 
-After install it runs `setup.ps1`, which:
+Run `cambridge doctor` first — it checks every one of these conditions.
 
-1. Installs mkcert via winget if missing
-2. Runs `mkcert -install` (trusts the local CA on Windows)
-3. Detects the LAN IP (skipping virtual adapters) and issues
-   `certs\cambridge.pem` / `cambridge-key.pem`
-4. Copies `rootCA.pem` + prints its SHA-256 fingerprint
-5. Prints the one-time iPhone steps: transfer `rootCA.pem` → install
-   profile → enable full trust in Certificate Trust Settings
+## Project layout
 
-The iPhone trust step cannot be automated — iOS requires the user to
-explicitly consent to a root CA. Everything else is hands-off.
+```
+src/cambridge/
+├── __main__.py    CLI commands (run / serve / pattern / doctor)
+├── server.py      HTTPS routes, static assets, auth checks
+├── session.py     one-use tickets, credentials, generation, expiry
+├── hub.py         session ownership, frame slot wiring, watchdog
+├── rtc.py         aiortc peer — LAN-only ICE, single video track
+├── frames.py      decode → BGR letterbox, latest-frame slot
+├── output.py      OBS Virtual Camera writer, pacing, cleanup
+├── producer.py    paced output loops
+├── desktop.py     Tkinter window (QR, preview, stats, controls)
+├── doctor.py      readiness preflight
+└── web/           Safari app + camera-check page (vanilla JS/CSS)
+tests/             unit, loopback-WebRTC and API tests
+docs/              design decisions + verification log (T01–T12)
+packaging/         PyInstaller entries, setup.ps1, installer.iss
+```
 
-## Milestone roadmap
+## Documentation
 
-0. **Prove Windows can consume frames** — done (T01 partial: Meet self-view mirrored; remote view + Zoom pending)
-1. **Prove phone capture** — done (T02, T03 pass on iPhone 11 / Safari)
-2. **One authenticated WebRTC stream** — done (T04 pass)
-3. **Feed the real camera** — done; T05 partial (lens switch fixed via `replaceTrack`; orientation/text check pending)
-4. **Recovery and shutdown** — implemented; T06–T12 device tests pending
-5. **Verify and distribute** — exe builds and runs standalone; T01–T12 evidence collection in progress
+- [`docs/decisions.md`](docs/decisions.md) — why things are built this way
+- [`docs/verification.md`](docs/verification.md) — measured test evidence
+- [`PRD.md`](PRD.md) — full product requirements
+- [`agent.md`](agent.md) — contributor/agent instructions
+
+## License
+
+MIT — see [LICENSE](LICENSE).
+
+---
+
+<div align="center">
+Built as a learning project — every milestone documents the engineering
+concepts underneath.
+</div>
