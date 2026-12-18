@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>CamBridge</title>
+<link rel="stylesheet" href="/check.css">
+</head>
+<body>
+<main>
+  <header class="brand">
+    <span class="mark" aria-hidden="true"></span>
+    <h1>CamBridge</h1>
+  </header>
+  <p class="sub">iPhone camera &rarr; laptop OBS Virtual Camera</p>
+
+  <section class="card" aria-label="Status">
+    <span id="status" class="status-pill" role="status">
+      <span class="dot" aria-hidden="true"></span>
+      <span id="status-text">Checking…</span>
+    </span>
+    <p id="error" class="error" role="alert" hidden></p>
+  </section>
+
+  <section id="preview-section" class="card" aria-label="Camera preview">
+    <video id="preview" autoplay muted playsinline></video>
+    <p id="track-info" class="track-info">No camera active.</p>
+  </section>
+
+  <div id="diagnostics-box" class="card" hidden>
+    <h2>Diagnostics</h2>
+    <ul id="diag-list"></ul>
+  </div>
+
+  <div class="controls">
+    <button id="btn-preview" class="btn" disabled>Preview camera</button>
+    <button id="btn-switch" class="btn" disabled>Switch lens</button>
+    <button id="btn-start" class="btn primary wide" disabled>Start streaming</button>
+    <button id="btn-stop" class="btn danger wide" disabled>Stop</button>
+  </div>
+
+  <p class="fine">Only video is captured — meeting audio stays on the
+  laptop. Stop releases the camera immediately.</p>
+</main>
+<script src="/app.js" defer></script>
+</body>
+</html>

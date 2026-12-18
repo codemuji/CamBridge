@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>CamBridge — camera check</title>
+<link rel="stylesheet" href="/check.css">
+</head>
+<body>
+<main>
+  <header class="brand">
+    <span class="mark" aria-hidden="true"></span>
+    <h1>CamBridge</h1>
+  </header>
+  <p class="sub">Camera check — nothing leaves this phone yet.</p>
+
+  <section id="diagnostics" class="card" aria-label="Diagnostics">
+    <h2>Diagnostics</h2>
+    <ul id="diag-list"></ul>
+  </section>
+
+  <section id="preview-section" class="card" aria-label="Camera preview">
+    <video id="preview" autoplay muted playsinline></video>
+    <p id="track-info" class="track-info">No camera active.</p>
+  </section>
+
+  <section class="card" aria-label="Status">
+    <span id="status" class="status-pill" role="status">
+      <span class="dot" aria-hidden="true"></span>
+      <span id="status-text">Ready.</span>
+    </span>
+    <p id="error" class="error" role="alert" hidden></p>
+  </section>
+
+  <div class="controls">
+    <button id="btn-preview" class="btn primary wide">Preview camera</button>
+    <button id="btn-switch" class="btn" disabled>Switch lens</button>
+    <button id="btn-stop" class="btn danger" disabled>Stop</button>
+  </div>
+
+  <p class="fine">Video stays on this phone. Streaming to the laptop arrives
+  in a later milestone. Keep Safari visible and the phone unlocked.</p>
+</main>
+<script src="/check.js" defer></script>
+</body>
+</html>

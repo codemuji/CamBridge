@@ -1,0 +1,36 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "cambridge"
+version = "0.1.0"
+description = "Personal wireless webcam: iPhone Safari capture to OBS Virtual Camera on Windows"
+requires-python = ">=3.12"
+dependencies = [
+    "numpy>=1.26",
+    "pyvirtualcam>=0.13,<0.16",
+    "pillow>=10.1",
+    "aiortc>=1.9,<2",
+    "qrcode>=7.4",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+]
+packaging = [
+    "pyinstaller>=6.11,<7",
+]
+
+[project.scripts]
+cambridge = "cambridge.__main__:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = [
+    "hardware: requires real hardware or installed OS components (OBS backend)",
+]
